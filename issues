@@ -2,12 +2,15 @@ Issues Log
 
 Present Issues
 
-[1] Set up the Client - User Interface Command Line
-[2] Set up the Server - Interface Protocol 1-3
-[3] Set up the Header & Makefile 
+[2] Set up the Client - User Interface Command Line
+[3] Set up the Server - Interface Protocol 1-3
 [4] Set up a parser from stdin
-[5] Client's Local User Commands (cd, ls, semi-exit)
-[6] Handle rcd and exit between server and client
-[7] 
+[5] Client's Local User Commands (cd)
+[6] Client's Local User Commands (ls)
+[7] Client's Local User Commands (exit) w/ server
+[8] Handle rcd between server and client
+[9] 
 
 Completed Issues
+
+[1] Set up the Header & Makefile
