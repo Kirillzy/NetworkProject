@@ -17,3 +17,6 @@ myclient: client
 
 myserver: server
 	./myftpserve
+
+clean:
+	rm *.o server client

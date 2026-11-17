@@ -1,74 +1,79 @@
 #include "myftp.h"
 
 
-void client(const char* address) {
+int connect_to_server(const char *address, const char *port_str) {
 
-    int socketfd;
+    int socketfd = -1;
     struct addrinfo hints, *actualdata;
-    memset(&hints, 0, sizeof(hints)); // takes away garbage memory
+    memset(&hints, 0, sizeof(hints));
     int err;
+
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_family = AF_INET;
-    
-    err = getaddrinfo(address, "49999", &hints, &actualdata);
+
+    err = getaddrinfo(address, port_str, &hints, &actualdata);
     if (err != 0) {
         fprintf(stderr, "Error: %s\n", gai_strerror(err));
-        exit(1);
+        return -1;
     }
- 
+
     socketfd = socket(actualdata -> ai_family, actualdata -> ai_socktype, 0);
     if (socketfd < 0) {
         perror("Error");
         freeaddrinfo(actualdata);
-        exit(1);
+        return -1;
     }
 
+    // Should I handle a blocking case for if they put in a fake address...
     err = connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen);
     if (err < 0) {
         perror("Error");
         close(socketfd);
         freeaddrinfo(actualdata);
+        return -1;
+    }
+
+    freeaddrinfo(actualdata);
+
+    return socketfd;
+}
+
+
+
+
+
+void client(const char* address, int debug) {
+
+    int socketfd = connect_to_server(address, "21212");
+    if (socketfd == -1) {
         exit(1);
     }
 
-    // After connection done we print out the date we've gotten?
+    if (debug) { printf("Connected to server.\n"); }
 
-    char date[20]; // 18 from server + \n + null terminator (\0)
-    memset(date, 0, sizeof(date)); // cleaning up since seems like its hella important here
+    // Client stuff here
 
-    int amountRead;
-    while ((amountRead = read(socketfd, date, sizeof(date))) != 0) {
-        if (amountRead < 0) {
-            perror("Error");
-            exit(1);
-        }
-        else {
-            write(1, date, amountRead);
-        }
-    }
+    printf("Will deal with client commands in issue 5");
+
+
 
     close(socketfd);
-    freeaddrinfo(actualdata);
 }
 
 
 int main(int argc, char const *argv[]){
 
-    printf("I work on client");
-    /*
     if (argc < 2) {
         fprintf(stderr, "Error: The amount of arguements given was less then 2.");
         return 1;
     }
 
-    if (strcmp("client", argv[1]) == 0 && argc == 3) {
-        client(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "-d") == 0) {
+        client(argv[2], 1);
     }
     else {
-        fprintf(stderr, "Error: Arguements given are incorrect. Needed 'client <address>'");
-        return 1;
+        client(argv[1], 0);
     }
-    */
 
 
     return 0;
