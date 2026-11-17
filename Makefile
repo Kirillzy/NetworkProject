@@ -19,4 +19,4 @@ myserver: server
 	./myftpserve
 
 clean:
-	rm *.o server client
+	rm *.o myftpserve myftp
