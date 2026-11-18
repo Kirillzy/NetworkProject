@@ -11,7 +11,7 @@ int connect_to_server(const char *address) {
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_family = AF_INET;
 
-    err = getaddrinfo(address, "21212", &hints, &actualdata);
+    err = getaddrinfo(address, PORT_STR, &hints, &actualdata);
     if (err != 0) {
         fprintf(stderr, "Error: %s\n", gai_strerror(err));
         return -1;
@@ -23,8 +23,7 @@ int connect_to_server(const char *address) {
         freeaddrinfo(actualdata);
         return -1;
     }
-
-    // Should I handle a blocking case for if they put in a fake address...
+ 
     err = connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen);
     if (err < 0) {
         perror("Error");
@@ -64,7 +63,7 @@ void client(const char* address, int debug) {
 int main(int argc, char const *argv[]){
 
     if (argc < 2) {
-        fprintf(stderr, "Error: The amount of arguements given was less then 2.");
+        fprintf(stderr, "Error: The amount of arguements given was less then 2.\n");
         return 1;
     }
 

@@ -15,7 +15,12 @@
 #include <string.h>
 #include <errno.h>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <ctype.h>
 
+#define PORT 21212
+#define PORT_STR "21212"
 
 
 

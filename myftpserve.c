@@ -6,15 +6,10 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
     // start while loop here future issue
     char hostName[NI_MAXHOST];
     int hostEntry;
-    hostEntry = getnameinfo( (struct sockaddr*)&clientAddr, sizeof(*clientAddr), hostName, sizeof(hostName), NULL, 0, NI_NUMERICSERV);
+    hostEntry = getnameinfo( (struct sockaddr*)clientAddr, sizeof(*clientAddr), hostName, sizeof(hostName), NULL, 0, NI_NUMERICSERV);
     if (hostEntry != 0) {
         fprintf(stderr, "Error on hostname: %s\n", gai_strerror(hostEntry));
-
-        int ipError = getnameinfo((struct sockaddr*)clientAddr, sizeof(*clientAddr), hostName, sizeof(hostName), NULL, 0, NI_NUMERICHOST);
-        if (ipError != 0) {
-            fprintf(stderr, "Error on hostname again: %s\n", gai_strerror(ipError));
-            strcpy(hostName, "Unknown IP");
-        }
+        strcpy(hostName, inet_ntoa(clientAddr->sin_addr));
     }
 
     if (debug) {
@@ -47,7 +42,7 @@ int server_init(void) {
     struct sockaddr_in servAddr;
     memset(&servAddr, 0, sizeof(servAddr));
     servAddr.sin_family = AF_INET;
-    servAddr.sin_port = htons(21212);
+    servAddr.sin_port = htons(PORT);
     servAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if ( bind( listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr)) < 0) {
@@ -83,6 +78,7 @@ void server(int debug) {
 
         int connectfd = accept(listenfd, (struct sockaddr *) &clientAddr, &length);
         if (connectfd < 0) {
+            if (errno == EINTR) { continue; }
             perror("Error on accept");
             continue;
         }
@@ -90,8 +86,8 @@ void server(int debug) {
         int pid = fork();
         if (pid == -1) {
             perror("Error on fork");
-            exit(1);
-
+            close(connectfd);
+            continue;
         }
         else if (pid == 0) {
 
