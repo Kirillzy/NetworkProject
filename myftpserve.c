@@ -19,6 +19,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
     // Now do my commands in here
     printf("This is the control connection established, user: %s\n", hostName);
+    fflush(stdout);
 
 }
 
@@ -120,12 +121,17 @@ void server(int debug) {
 
 int main(int argc, char const *argv[]){
 
+    signal(SIGPIPE, SIG_IGN);
+
     printf("I am the server!\n");
 
     int debug = 0;
 
-    if (argc >= 2 && strcmp("-d", argv[1]) == 0) {
+    if (argc == 2 && strcmp("-d", argv[1]) == 0) {
         debug = 1;
+    } else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [-d]\n", argv[0]);
+        return 1;
     }
 
     server(debug);
