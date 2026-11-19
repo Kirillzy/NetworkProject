@@ -8,7 +8,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
     int hostEntry;
     hostEntry = getnameinfo( (struct sockaddr*)clientAddr, sizeof(*clientAddr), hostName, sizeof(hostName), NULL, 0, NI_NUMERICSERV);
     if (hostEntry != 0) {
-        fprintf(stderr, "Error on hostname: %s\n", gai_strerror(hostEntry));
+        print_error("getnameinfo has failed for getting hostname", hostEntry, 1);
         strcpy(hostName, inet_ntoa(clientAddr->sin_addr));
     }
 
@@ -18,24 +18,36 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
     }
 
     // Now do my commands in here
+
+
     printf("This is the control connection established, user: %s\n", hostName);
     fflush(stdout);
+
+    sleep(5);
+    printf("Going away now bye bye...\n");
+    fflush(stdout);
+    exit(0);
 
 }
 
 
-int server_init(void) {
+int server_init(int debug) {
 
     int listenfd = socket(AF_INET, SOCK_STREAM, 0);
     if (listenfd < 0) {
-        perror("Error on socket");
+        print_error("socket initialization has failed for the server", errno, 0);
         return -1;
+    }
+
+    if (debug) {
+        printf("Parent: socket created with file descriptor %i", listenfd);
+        fflush(stdout);
     }
 
     int error;
     error = setsockopt(listenfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
     if (error < 0) {
-        perror("Error on setsockopt");
+        print_error("setsockopt has failed for the server initialization", errno, 0);
         close(listenfd);
         return -1;
     }
@@ -47,28 +59,39 @@ int server_init(void) {
     servAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if ( bind( listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr)) < 0) {
-        perror("Error on bind");
+        print_error("Server binding has failed", errno, 0);
         close(listenfd);
         return -1;
     }
 
-    error = listen( listenfd, 4); 
+    if (debug) {
+        printf("Parent: socket bound to port %i\n", PORT);
+        fflush(stdout);
+    }
+
+    error = listen( listenfd, QUEUE); 
     if (error < 0) {
-        perror("Error on listen");
+        print_error("socketfd has failed to listen", errno, 0);
         close(listenfd);
         return -1;
     }
+
+    if (debug) {
+        printf("Parent: listening with connection queue of %i\n", QUEUE);
+        fflush(stdout);
+    }
+
 
     return listenfd;
 }
 
 void server(int debug) {
 
-    int listenfd = server_init();
+    int listenfd = server_init(debug);
     if (listenfd == -1) { exit(1); }
 
     if (debug) { 
-        printf("Server initilized successfully.\n"); 
+        printf("Parent: Server initilized successfully.\n"); 
         fflush(stdout);
     }
 
@@ -79,14 +102,20 @@ void server(int debug) {
 
         int connectfd = accept(listenfd, (struct sockaddr *) &clientAddr, &length);
         if (connectfd < 0) {
-            if (errno == EINTR) { continue; }
-            perror("Error on accept");
+            int error = errno;
+            if (error == EINTR) { continue; }
+            print_error("server has failed to accept connection to client", error, 0);
             continue;
+        }
+
+        if (debug) {
+            printf("Parent: accepted client connection with file descriptor %i", connectfd);
+            fflush(stdout);
         }
 
         int pid = fork();
         if (pid == -1) {
-            perror("Error on fork");
+            print_error("fork has failed, dropping client", errno, 0);
             close(connectfd);
             continue;
         }
@@ -103,14 +132,22 @@ void server(int debug) {
 
             int error = close(connectfd); 
             if (error < 0) {
-                perror("Error");
+                print_error("closing the connectfd has failed", errno, 0);
             }
 
             int cond;
-            while ( (cond = waitpid(-1, NULL, WNOHANG)) > 0 ) { continue; }
+            while ( (cond = waitpid(-1, NULL, WNOHANG)) > 0 ) { 
+
+                if (debug) {
+                    printf("Parent: Child %i has been grabbed.\n", pid);
+                    fflush(stdout);
+                }
+
+                continue; 
+            }
 
             if (cond < 0 && errno != ECHILD) {
-                perror("Error on waitpid");
+                print_error("waitpid has failed to properly work", errno, 0);
                 exit(1);
             }
         }

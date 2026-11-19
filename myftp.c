@@ -72,7 +72,7 @@ int read_line(int fd, char* buf) {
 
 
 
-int connect_to_server(const char *address) {
+int connect_to_server(const char *port, const char* address, int debug) {
 
     int socketfd = -1;
     struct addrinfo hints, *actualdata;
@@ -82,11 +82,16 @@ int connect_to_server(const char *address) {
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_family = AF_INET;
 
-    err = getaddrinfo(address, PORT_STR, &hints, &actualdata);
+    err = getaddrinfo(address, port, &hints, &actualdata);
     if (err != 0) {
         print_error("getaddrinfo has failed on Client side", err, 1);
         return -1;
     }
+
+    if (debug) {
+        printf("getaddrinfo has properly been set up.\n");
+        fflush(stdout);
+    } 
 
     int tries = 5;
     while (tries > 0) {
@@ -97,7 +102,18 @@ int connect_to_server(const char *address) {
             return -1;
         }
 
+        if (debug) {
+            printf("Socket created to file descriptor %i\n", socketfd);
+            fflush(stdout);
+        }
+
         if (connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen) == 0) {
+            
+            if (debug) {
+                printf("Connect has succeeded.\n");
+                fflush(stdout);
+            }
+
             break;
         }
 
@@ -105,6 +121,12 @@ int connect_to_server(const char *address) {
         close(socketfd);
         socketfd = -1;
         tries--;
+
+        if (debug) {
+            printf("Connect has failed, retrying...\n");
+            fflush(stdout);
+        }
+
 
         if (tries > 0) {
             sleep(1);
@@ -120,21 +142,25 @@ int connect_to_server(const char *address) {
 
 
 
-void client(const char* address, int debug) {
+void client(const char* port, const char* address, int debug) {
+
+    if (debug) {
+        printf("Debug output has been enabled\n");
+        fflush(stdout);
+    }
 
     char input[MAX_LINE];
 
-    int socketfd = connect_to_server(address);
+    int socketfd = connect_to_server(port, address, debug);
     if (socketfd == -1) {
         exit(1);
     }
 
     if (debug) { 
-        printf("Connected to server.\n"); 
+        printf("Client has connected to server.\n"); 
         fflush(stdout);
     }
 
-    // Client stuff here
 
     printf("Will deal with client commands in issue 5\n");
     fflush(stdout);
@@ -162,14 +188,14 @@ void client(const char* address, int debug) {
         }
 
         if (debug) {
-            printf("Line has gotten parsed properly here.\n");
+            printf("Input from user has gotten read properly.\n");
             fflush(stdout);
         }
-        break;
+        break; // remove when we add stuff more bottom
+
+        // with our input being correctly read here.
     }
-
-
-
+ 
     close(socketfd);
 }
 
@@ -178,28 +204,23 @@ int main(int argc, char const *argv[]){
     
     signal(SIGPIPE, SIG_IGN);
 
-    if (argc < 2) {
-        print_error("The amount of arguements given was less then 2", 0, 0);
+    if (argc < 3) { 
+        fprintf(stderr, "Usage: ./myftp [-d] <port> <hostname | IP address>\n");
+        fflush(stdout);
         return 1;
     }
 
-    if (strcmp(argv[1], "-d") == 0) {
-        if (argc != 3) {
-            print_error("Invalid arguments with -d flag", 0, 0);
-            print_error("Usage: ./myftp -d <server_address>", 0, 0);
-            return 1;
-        }
-
-        client(argv[2], 1);
+    if (argc == 4 && strcmp(argv[1], "-d") == 0) {
+        client(argv[2], argv[3], 1);
+    }
+    else if (argc == 3 && strcmp(argv[1], "-d") != 0) {
+        client(argv[1], argv[2], 0);
     }
     else {
-        if (argc != 2) {
-            print_error("Too many arguments given", 0, 0);
-            print_error("Usage: ./myftp <server_address>", 0, 0);
-            return 1;
-        }
-
-        client(argv[1], 0);
+        print_error("Too many arguments given", 0, 0);
+        fprintf(stderr, "Usage: ./myftp [-d] <port> <hostname | IP address>\n");
+        fflush(stdout);
+        return 1;
     }
 
     return 0;
