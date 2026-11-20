@@ -40,7 +40,7 @@ int server_init(int debug) {
     }
 
     if (debug) {
-        printf("Parent: socket created with file descriptor %i", listenfd);
+        printf("Parent: socket created with file descriptor %i\n", listenfd);
         fflush(stdout);
     }
 
@@ -97,7 +97,7 @@ void server(int debug) {
 
     while(1) {
 
-        int length = sizeof(struct sockaddr_in);
+        socklen_t length = sizeof(struct sockaddr_in);
         struct sockaddr_in clientAddr;
 
         int connectfd = accept(listenfd, (struct sockaddr *) &clientAddr, &length);
@@ -109,7 +109,7 @@ void server(int debug) {
         }
 
         if (debug) {
-            printf("Parent: accepted client connection with file descriptor %i", connectfd);
+            printf("Parent: accepted client connection with file descriptor %i\n", connectfd);
             fflush(stdout);
         }
 
