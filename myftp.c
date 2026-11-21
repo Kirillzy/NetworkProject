@@ -2,6 +2,15 @@
 #define MAX_LINE 4200   // (4096) + command prefix + '\n' + '\0'
 #define DATA_BUF 4096   // 
 
+void exit_cmd(int socketfd) {
+
+    printf("We are closing fd %i and in the future communicate to server. TEMPLATE FOR NOW!!\n");
+    fflush(stdout);
+
+}
+
+
+
 int connect_to_server(const char *port, const char* address, int debug) {
 
     int socketfd = -1;
@@ -56,7 +65,6 @@ int connect_to_server(const char *port, const char* address, int debug) {
             printf("Connect has failed, retrying...\n");
             fflush(stdout);
         }
-
 
         if (tries > 0) {
             sleep(1);
@@ -123,7 +131,120 @@ void client(const char* port, const char* address, int debug) {
         }
         break; // remove when we add stuff more bottom
 
-        // with our input being correctly read here.
+        char* cmd = strtok(input, " \t\r\n\v\f");
+        if (cmd == NULL) {
+            if (debug) {
+                printf("Only spaces were provided, reprompting user...\n");
+                fflush(stdout);
+            }
+            continue;
+        }
+
+        char *arg1 = strtok(NULL, " \t\r\n\v\f");
+        char *arg2 = strtok(NULL, " \t\r\n\v\f");
+
+        // handling the commands here
+
+        if (strcmp(cmd, "exit") == 0) {
+            if (arg1 != NULL) {
+                print_error("exit takes in no arguments", 0, 0);
+                continue;
+            }
+
+            exit_cmd(socketfd);
+            close(socketfd);
+            exit(0);
+        }
+
+        else if (strcmp(cmd, "cd") == 0) {
+            if (arg1 == NULL) {
+                print_error("Pathname was not given to cd", 0, 0);
+                continue;
+            }
+            else if (arg2 != NULL) {
+                print_error("Too many arguments were given to cd, needs 1 arg", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED CD <PATHNAME>.\n");
+            fflush(stdout);
+        }
+
+        else if (strcmp(cmd, "rcd") == 0) {
+            if (arg1 == NULL) {
+                print_error("Pathname was not given to rcd", 0, 0);
+                continue;
+            }
+            else if (arg2 != NULL) {
+                print_error("Too many arguments were given to rcd, needs 1 arg", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED RCD <PATHNAME>.\n");
+            fflush(stdout);
+        }
+
+        else if (strcmp(cmd, "ls") == 0) {
+            if (arg1 != NULL) {
+                print_error("Expected no args, but args were given to ls", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED LS.\n");
+            fflush(stdout);
+        }
+
+        else if (strcmp(cmd, "rls") == 0) {
+            if (arg1 != NULL) {
+                print_error("Expected no args, but args were given to rls", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED RLS.\n");
+            fflush(stdout);
+        }
+
+        else if (strcmp(cmd, "get") == 0) {
+            if (arg1 == NULL) {
+                print_error("Pathname was not given to get", 0, 0);
+                continue;
+            }
+            else if (arg2 != NULL) {
+                print_error("Too many arguments were given to get, needs 1 arg", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED GET <PATHNAME>.\n");
+            fflush(stdout);
+
+        }
+
+        else if (strcmp(cmd, "show") == 0) {
+            if (arg1 == NULL) {
+                print_error("Pathname was not given to show", 0, 0);
+                continue;
+            }
+            else if (arg2 != NULL) {
+                print_error("Too many arguments were given to show, needs 1 arg", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED SHOW <PATHNAME>.\n");
+            fflush(stdout);
+
+        }
+
+        else if (strcmp(cmd, "put") == 0) {
+            if (arg1 == NULL) {
+                print_error("Pathname was not given to put", 0, 0);
+                continue;
+            }
+            else if (arg2 != NULL) {
+                print_error("Too many arguments were given to put, needs 1 arg", 0, 0);
+                continue;
+            }
+            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED PUT <PATHNAME>.\n");
+            fflush(stdout);
+
+        }
+
+        else {
+            print_error("No valid commands given", 0, 0);
+        }
     }
  
     close(socketfd);
