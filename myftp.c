@@ -9,6 +9,72 @@ void exit_cmd(int socketfd) {
 
 }
 
+void local_ls(void) {
+
+    int pipefd[2];
+    if (pipe(pipefd) == -1) {
+        print_error("pipe has failed in local_ls", errno, 0);
+        return;
+    }
+
+    int pid_ls = fork();
+
+    if (pid_ls == -1) {
+        print_error("fork has failed in local_ls, meaning execlp for ls not possible", errno, 0);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return; 
+    }
+
+    else if (pid_ls == 0) {
+
+        // note closes can fail
+        close(pipefd[0]);
+
+        if (dup2(pipefd[1], 1) == -1) {
+            print_error("dup2 failed in local_ls for ls portion", errno, 0);
+            exit(1);
+        }
+
+        close(pipefd[1]);
+
+        execlp("ls", "ls", "-l", (char*)NULL);
+        print_error("execlp has failed for local_ls on running ls", errno, 0);
+        exit(1);
+    }
+
+    int pid_mr = fork();
+
+    if (pid_mr == -1) {
+        print_error("fork has failed in local_ls, meaning execlp for more not possible", errno, 0);
+        close(pipefd[0]);
+        close(pipefd[1]);
+        waitpid(pid_ls, NULL, 0);
+        return;
+    }
+
+    else if (pid_mr == 0) {
+
+        // note closes can fail
+        close(pipefd[1]);
+        
+        if (dup2(pipefd[0], 0) == -1) {
+            print_error("dup2 failed in local_ls for more portion", errno, 0);
+            exit(1);
+        }
+        close(pipefd[0]);
+
+        execlp("more", "more", "-20", (char*)NULL);
+        print_error("execlp has failed for local_ls on running more", errno, 0);
+        exit(1);
+    }
+
+    close(pipefd[0]);
+    close(pipefd[1]);
+
+    waitpid(pid_ls, NULL, 0);
+    waitpid(pid_mr, NULL, 0);
+}
 
 
 int connect_to_server(const char *port, const char* address, int debug) {
@@ -129,7 +195,6 @@ void client(const char* port, const char* address, int debug) {
             printf("Input from user has gotten read properly.\n");
             fflush(stdout);
         }
-        break; // remove when we add stuff more bottom
 
         char* cmd = strtok(input, " \t\r\n\v\f");
         if (cmd == NULL) {
@@ -187,8 +252,8 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Expected no args, but args were given to ls", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED LS.\n");
-            fflush(stdout);
+
+            local_ls();
         }
 
         else if (strcmp(cmd, "rls") == 0) {
