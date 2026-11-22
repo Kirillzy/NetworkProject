@@ -29,42 +29,39 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
     while(1) {
         
-        int status = read_line(connectfd, buf);
+        int success = read_line(connectfd, buf);
 
-        if (status == -3) {
-            // Client closed connection (EOF) without sending Q\n
-            if (debug) {
-                printf("Child %i: Client disconnected (EOF).\n", childpid);
-                fflush(stdout);
-            }
+        if (success == -3) {
+            printf("Child %i: Client disconnected (EOF).\n", childpid);
+            fflush(stdout);
             if (datafd != -1) { close(datafd); }
             close(connectfd);
             exit(0);
         }
-        else if (status == -1) {
+        else if (success == -1) {
             print_error("read_line failed on client socket", errno, 0);
             if (datafd != -1) { close(datafd); }
             close(connectfd);
             exit(1);
         }
-        else if (status == -2) {
+        else if (success == -2) {
             write_all(connectfd, "ECommand line too long\n", 23);
             continue;
         }
-        else if (status == 0) {
+        else if (success == 0) {
             write_all(connectfd, "EEmpty command\n", 15);
             continue;
         }
 
         // Valid command line in buf: buf[0] ('Q', 'D', 'C', 'L', 'G', 'P')
 
+        // Exit command
         if (buf[0] == 'Q') {
             if (buf[1] != '\0') {
                 write_all(connectfd, "EInvalid Q format\n", 18);
                 continue;
             }
-            
-            int success = write_all(connectfd, "A\n", 2);
+            success = write_all(connectfd, "A\n", 2);
             if (success == -1) {
                 if (debug) {
                     printf("write_all has failed when in Q section...\n");
@@ -73,10 +70,63 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 // I dont believe I would be able to send the error to client since write failed lol
             }
             if (datafd != -1) { close(datafd); }
+
+            printf("Child %i: Quitting...\n", childpid);
+            fflush(stdout);
+
             close(connectfd);
             exit(0);
         }
 
+        else if (buf[0] == 'D') {
+            if (buf[1] != '\0') {
+                write_all(connectfd, "EInvalid D format\n", 18);
+                continue;
+            }
+
+            printf("Reached where we needed for D, TEMPLATE\n");
+            fflush(stdout);
+        }
+
+        else if (buf[0] == 'C') {
+
+            printf("Reached where we needed for C, TEMPLATE\n");
+            fflush(stdout);
+
+
+        }
+
+        else if (buf[0] == 'L') {
+            if (buf[1] != '\0') {
+                write_all(connectfd, "EInvalid L format\n", 18);
+                continue;
+            }
+
+            printf("Reached where we needed for L, TEMPLATE\n");
+            fflush(stdout);
+
+
+        }
+
+        else if (buf[0] == 'G') {
+            printf("Reached where we needed for G, TEMPLATE\n");
+            fflush(stdout);
+
+
+        }
+
+        else if (buf[0] == 'P') {
+            printf("Reached where we needed for P, TEMPLATE\n");
+            fflush(stdout);
+        }
+
+        else {
+            if (debug) {
+                printf("Child %i: Unknown command '%c'\n", childpid, buf[0]);
+                fflush(stdout);
+            }
+            write_all(connectfd, "EUnknown command\n", 17);
+        }
 
 
     }

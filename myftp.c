@@ -2,35 +2,78 @@
 #define MAX_LINE 4200
 #define DATA_BUF 4096 
 
+// -1 we just reprompt new reply
+// 0 good
+// exiting means really bad, we got something the server should've never given us.
+int read_server_reply(int socketfd, char *reply, int debug) {
+    int success = read_line(socketfd, reply);
+    if (success <= 0) {
+        print_error("Lost connection to server", 0, 0);
+        close(socketfd);
+        exit(1);
+    }
+
+    if (debug) {
+        printf("Server reply: %s\n", reply);
+        fflush(stdout);
+    }
+
+    if (reply[0] == 'E') {
+        fprintf(stderr, "Error from server: %s\n", reply + 1);
+        return -1;
+    }
+    else if (reply[0] != 'A') {
+        fprintf(stderr, "Unexpected response from server: %s\n", reply);
+        close(socketfd);
+        exit(1);
+    }
+
+    return 0;
+}
+
 void exit_cmd(int socketfd, int debug) {
 
-    char* ch = "Q\n";
-    int success = write_all(socketfd, ch, 2);
+    int success = write_all(socketfd, "Q\n", 2);
     if (success == -1) {
+        print_error("Failed to send Q command to server", errno, 0);
         close(socketfd);
-
-        if (debug) {
-            printf("write_all has failed in exit_cmd, exiting without notifying server...\n");
-            fflush(stdout);
-        }
-
         exit(1);
     }
 
     char buf[DATA_BUF];
     success = read_line(socketfd, buf);
     if (success <= 0) {
-        print_error("Lost connection to server", 0, 0);
+        print_error("Lost connection to server during exit", 0, 0);
 
         if (debug) {
             printf("read_line has failed in exit_cmd, exiting...\n");
             fflush(stdout);
         }
+
         close(socketfd);
         exit(1);
     }
 
+    if (buf[0] == 'E') {
+        fprintf(stderr, "Error from server: %s\n", buf + 1);
+        close(socketfd);
+        exit(1);
+    }
+    else if (buf[0] != 'A') {
+        fprintf(stderr, "Unexpected server response: %s\n", buf);
+    }
+
+    if (debug) {
+        printf("Server has acknowledged quit.\n");
+        fflush(stdout);
+    }
+
     close(socketfd);
+
+    printf("Exiting out...\n");
+    fflush(stdout);
+
+    exit(0);
 }
 
 void local_cd(char* pathname) {
@@ -197,17 +240,17 @@ void client(const char* port, const char* address, int debug) {
     }
 
 
-    printf("Will deal with client commands in issue 5\n");
-    fflush(stdout);
-
     while (1) {
         printf("myftp> "); 
         fflush(stdout);
 
         int status = read_line(0, input);
         if (status == -3) {
+            if (debug) {
+                printf("\nEOF reached on stdin, exiting...\n");
+                fflush(stdout);
+            }
             exit_cmd(socketfd, debug);
-            exit(1);
         } 
         else if (status == -2) {
             print_error("Input exceeded maximum line length", 0, 0);
@@ -247,12 +290,6 @@ void client(const char* port, const char* address, int debug) {
             }
 
             exit_cmd(socketfd, debug);
-
-            if (debug) {
-                printf("Exiting out...\n");
-                fflush(stdout);
-            }
-            exit(0);
         }
 
         else if (strcmp(cmd, "cd") == 0) {
