@@ -1,12 +1,36 @@
 #include "myftp.h"
-#define MAX_LINE 4200   // (4096) + command prefix + '\n' + '\0'
-#define DATA_BUF 4096   // 
+#define MAX_LINE 4200
+#define DATA_BUF 4096 
 
 void exit_cmd(int socketfd) {
 
-    printf("We are closing fd %i and in the future communicate to server. TEMPLATE FOR NOW!!\n", socketfd);
-    fflush(stdout);
+    char ch[2] = "Q\n";
+    int success = write_all(socketfd, ch, 2);
+    if (success == -1) {
+        close(socketfd);
 
+        if (debug) {
+            printf("write_all has failed in exit_cmd, exiting without notifying server...\n");
+            fflush(stdout);
+        }
+
+        exit(1);
+    }
+
+    char* buf[DATA_BUF];
+    int success = read_line(socketfd, buf);
+    if (status <= 0) {
+        print_error("Lost connection to server", 0, 0);
+
+        if (debug) {
+            printf("read_line has failed in exit_cmd, exiting...\n");
+            fflush(stdout);
+        }
+        close(socketfd);
+        exit(1);
+    }
+
+    close(socketfd);
 }
 
 void local_cd(char* pathname) {
@@ -36,7 +60,6 @@ void local_ls(void) {
 
     else if (pid_ls == 0) {
 
-        // note closes can fail
         close(pipefd[0]);
 
         if (dup2(pipefd[1], 1) == -1) {
@@ -183,8 +206,7 @@ void client(const char* port, const char* address, int debug) {
 
         int status = read_line(0, input);
         if (status == -3) {
-            // Ctrl+D (EOF): send "Q\n", wait for "A\n", close socket, exit(0)
-            close(socketfd);
+            exit_cmd(socketfd);
             exit(1);
         } 
         else if (status == -2) {
@@ -230,8 +252,6 @@ void client(const char* port, const char* address, int debug) {
                 printf("Exiting out...\n");
                 fflush(stdout);
             }
-
-            close(socketfd);
             exit(0);
         }
 
