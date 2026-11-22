@@ -4,9 +4,17 @@
 
 void exit_cmd(int socketfd) {
 
-    printf("We are closing fd %i and in the future communicate to server. TEMPLATE FOR NOW!!\n");
+    printf("We are closing fd %i and in the future communicate to server. TEMPLATE FOR NOW!!\n", socketfd);
     fflush(stdout);
 
+}
+
+void local_cd(char* pathname) {
+
+    int success = chdir(pathname);
+    if (success == -1) {
+        print_error("chdir has failed for the local_cd", errno, 0);
+    }
 }
 
 void local_ls(void) {
@@ -217,6 +225,12 @@ void client(const char* port, const char* address, int debug) {
             }
 
             exit_cmd(socketfd);
+
+            if (debug) {
+                printf("Exiting out...\n");
+                fflush(stdout);
+            }
+
             close(socketfd);
             exit(0);
         }
@@ -230,8 +244,13 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Too many arguments were given to cd, needs 1 arg", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED CD <PATHNAME>.\n");
-            fflush(stdout);
+
+            if (debug) {
+                printf("Running the local cd command...\n");
+                fflush(stdout);
+            }
+
+            local_cd(arg1);
         }
 
         else if (strcmp(cmd, "rcd") == 0) {
@@ -251,6 +270,11 @@ void client(const char* port, const char* address, int debug) {
             if (arg1 != NULL) {
                 print_error("Expected no args, but args were given to ls", 0, 0);
                 continue;
+            }
+
+            if (debug) {
+                printf("Running the local ls command...\n");
+                fflush(stdout);
             }
 
             local_ls();
@@ -312,6 +336,7 @@ void client(const char* port, const char* address, int debug) {
         }
     }
  
+    // Truthfully this never gets reached.
     close(socketfd);
 }
 

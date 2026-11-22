@@ -2,11 +2,13 @@ Issues Log
 
 Present Issues
 
-[5] Client's Local User Commands (cd)
-[6] Client's Local User Commands (ls)
 [7] Client's Local User Commands (exit) w/ server
-[8] Handle rcd between server and client
-[9] Add edge case parsers for cd "My Project" and/or My\ Project 
+[8] Handle rcd <pathname> between server and client
+[9] Add edge case parsers for cd "My Project" and/or My\ Project (optional)
+[10] Handle rls between server and client
+[11] Handle get <pathname> between server and client
+[12] Handle show <pathname> between server and client
+[13] Handle put <pathname> between server and client
 
 Completed Issues
 
@@ -14,3 +16,5 @@ Completed Issues
 [2] Set up the Client - User Interface Command Line
 [3] Set up the Server - Interface Protocol 1-3
 [4] Set up a parser from stdin
+[5] Client's Local User Commands (cd)
+[6] Client's Local User Commands (ls)
