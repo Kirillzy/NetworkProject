@@ -19,15 +19,68 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
     // Now do my commands in here
 
+    int childpid = getpid();
 
-    printf("This is the control connection established, user: %s\n", hostName);
+    printf("This is the control connection established, user: %s, child: %i\n", hostName, childpid);
     fflush(stdout);
 
-    sleep(5);
-    printf("Going away now bye bye...\n");
-    fflush(stdout);
-    exit(0);
+    int datafd = -1;
+    char buf[MAX_LINE];
 
+    while(1) {
+        
+        int status = read_line(connectfd, buf);
+
+        if (status == -3) {
+            // Client closed connection (EOF) without sending Q\n
+            if (debug) {
+                printf("Child %i: Client disconnected (EOF).\n", childpid);
+                fflush(stdout);
+            }
+            if (datafd != -1) { close(datafd); }
+            close(connectfd);
+            exit(0);
+        }
+        else if (status == -1) {
+            print_error("read_line failed on client socket", errno, 0);
+            if (datafd != -1) { close(datafd); }
+            close(connectfd);
+            exit(1);
+        }
+        else if (status == -2) {
+            write_all(connectfd, "ECommand line too long\n", 23);
+            continue;
+        }
+        else if (status == 0) {
+            write_all(connectfd, "EEmpty command\n", 15);
+            continue;
+        }
+
+        // Valid command line in buf: buf[0] ('Q', 'D', 'C', 'L', 'G', 'P')
+
+        if (buf[0] == 'Q') {
+            if (buf[1] != '\0') {
+                write_all(connectfd, "EInvalid Q format\n", 18);
+                continue;
+            }
+            
+            int success = write_all(connectfd, "A\n", 2);
+            if (success == -1) {
+                if (debug) {
+                    printf("write_all has failed when in Q section...\n");
+                    fflush(stdout);
+                }
+                // I dont believe I would be able to send the error to client since write failed lol
+            }
+            if (datafd != -1) { close(datafd); }
+            close(connectfd);
+            exit(0);
+        }
+
+
+
+    }
+    close(connectfd);
 }
 
 
@@ -139,7 +192,7 @@ void server(int debug) {
             while ( (cond = waitpid(-1, NULL, WNOHANG)) > 0 ) { 
 
                 if (debug) {
-                    printf("Parent: Child %i has been grabbed.\n", pid);
+                    printf("Parent: Child %i has been grabbed.\n", cond);
                     fflush(stdout);
                 }
 
@@ -160,8 +213,6 @@ int main(int argc, char const *argv[]){
 
     signal(SIGPIPE, SIG_IGN);
 
-    printf("I am the server!\n");
-
     int debug = 0;
 
     if (argc == 2 && strcmp("-d", argv[1]) == 0) {
@@ -172,7 +223,6 @@ int main(int argc, char const *argv[]){
     }
 
     server(debug);
-
 
     return 0;
 }

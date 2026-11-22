@@ -2,9 +2,9 @@
 #define MAX_LINE 4200
 #define DATA_BUF 4096 
 
-void exit_cmd(int socketfd) {
+void exit_cmd(int socketfd, int debug) {
 
-    char ch[2] = "Q\n";
+    char* ch = "Q\n";
     int success = write_all(socketfd, ch, 2);
     if (success == -1) {
         close(socketfd);
@@ -17,9 +17,9 @@ void exit_cmd(int socketfd) {
         exit(1);
     }
 
-    char* buf[DATA_BUF];
-    int success = read_line(socketfd, buf);
-    if (status <= 0) {
+    char buf[DATA_BUF];
+    success = read_line(socketfd, buf);
+    if (success <= 0) {
         print_error("Lost connection to server", 0, 0);
 
         if (debug) {
@@ -206,7 +206,7 @@ void client(const char* port, const char* address, int debug) {
 
         int status = read_line(0, input);
         if (status == -3) {
-            exit_cmd(socketfd);
+            exit_cmd(socketfd, debug);
             exit(1);
         } 
         else if (status == -2) {
@@ -246,7 +246,7 @@ void client(const char* port, const char* address, int debug) {
                 continue;
             }
 
-            exit_cmd(socketfd);
+            exit_cmd(socketfd, debug);
 
             if (debug) {
                 printf("Exiting out...\n");
