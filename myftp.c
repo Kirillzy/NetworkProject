@@ -5,7 +5,7 @@
 // -1 we just reprompt new reply
 // 0 good
 // exiting means really bad, we got something the server should've never given us.
-int read_server_reply(int socketfd, char *reply, int debug) {
+int read_server_reply(int socketfd, char* reply, int debug) {
     int success = read_line(socketfd, reply);
     if (success <= 0) {
         print_error("Lost connection to server", 0, 0);
@@ -24,6 +24,12 @@ int read_server_reply(int socketfd, char *reply, int debug) {
     }
     else if (reply[0] != 'A') {
         fprintf(stderr, "Unexpected response from server: %s\n", reply);
+
+        if (debug) {
+            printf("Exiting due to unexpected reply...\n");
+            fflush(stdout);
+        }
+
         close(socketfd);
         exit(1);
     }
@@ -75,6 +81,37 @@ void exit_cmd(int socketfd, int debug) {
 
     exit(0);
 }
+
+void remote_cd(int socketfd, char* arg, int debug) {
+
+    char sent[MAX_LINE];
+
+    int amount_wrote = snprintf(sent, sizeof(sent), "C%s\n", arg);
+    if (amount_wrote < 0) {
+        print_error("snprintf has failed in remote_cd", errno, 0);
+        return;
+    }
+    else if (amount_wrote > (int)sizeof(sent)) {
+        print_error("snprintf has wrote more than our buffer can handle in remote_cd", 0, 0);
+        return;
+    }
+
+    int success = write_all(socketfd, sent, amount_wrote);
+    if (success == -1) {
+        print_error("Failed to send C command to server", errno, 0);
+        close(socketfd);
+        exit(1);
+    }
+
+    char reply[DATA_BUF];
+
+    success = read_server_reply(socketfd, reply, debug);
+    if (success == -1) {
+        return;
+    }
+}
+
+
 
 void local_cd(char* pathname) {
 
@@ -187,7 +224,7 @@ int connect_to_server(const char *port, const char* address, int debug) {
         }
 
         if (connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen) == 0) {
-            
+
             if (debug) {
                 printf("Connect has succeeded.\n");
                 fflush(stdout);
@@ -319,8 +356,8 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Too many arguments were given to rcd, needs 1 arg", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED RCD <PATHNAME>.\n");
-            fflush(stdout);
+
+            remote_cd(socketfd, arg1, debug);
         }
 
         else if (strcmp(cmd, "ls") == 0) {

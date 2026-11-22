@@ -84,14 +84,39 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-            printf("Reached where we needed for D, TEMPLATE\n");
-            fflush(stdout);
+
         }
 
         else if (buf[0] == 'C') {
+            if (buf[1] == '\0') {
+                write_all(connectfd, "EInvalid C format\n", 18);
+                continue;
+            }
 
-            printf("Reached where we needed for C, TEMPLATE\n");
-            fflush(stdout);
+            int success = chdir(buf + 1);
+            if (success == -1) {
+                print_error("chdir has failed for the rcd server side", errno, 0);
+                if (debug) {
+                    printf("Child %i: chdir has failed for the rcd server side", childpid);
+                    fflush(stdout);
+                }
+                char error_message[MAX_LINE];
+                int amount_read = snprintf(error_message, sizeof(error_message), "E%s\n", strerror(errno));
+                if (amount_read < 0 || amount_read >= (int)sizeof(error_message)) {
+                    write_all(connectfd, "EChdir failed\n", 14);
+                } else {
+                    write_all(connectfd, error_message, amount_read);
+                }
+                continue;
+            }
+
+
+            if (debug) {
+                printf("Child %i: changed directory to %s\n", childpid, buf + 1);
+                fflush(stdout);
+            }
+
+            write_all(connectfd, "A\n", 2);
 
 
         }
@@ -109,6 +134,12 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
         }
 
         else if (buf[0] == 'G') {
+            if (buf[1] == '\0') {
+                write_all(connectfd, "EInvalid G format\n", 18);
+                continue;
+            }
+
+
             printf("Reached where we needed for G, TEMPLATE\n");
             fflush(stdout);
 
@@ -116,6 +147,11 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
         }
 
         else if (buf[0] == 'P') {
+            if (buf[1] == '\0') {
+                write_all(connectfd, "EInvalid P format\n", 18);
+                continue;
+            }
+
             printf("Reached where we needed for P, TEMPLATE\n");
             fflush(stdout);
         }
