@@ -2,6 +2,73 @@
 #define MAX_LINE 4200
 #define DATA_BUF 4096 
 
+int connect_to_server(const char *port, const char* address, int debug) {
+
+    int socketfd = -1;
+    struct addrinfo hints, *actualdata;
+    memset(&hints, 0, sizeof(hints));
+    int err;
+
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_family = AF_INET;
+
+    err = getaddrinfo(address, port, &hints, &actualdata);
+    if (err != 0) {
+        print_error("getaddrinfo has failed on Client side", err, 1);
+        return -1;
+    }
+
+    if (debug) {
+        printf("getaddrinfo has properly been set up.\n");
+        fflush(stdout);
+    } 
+
+    int tries = 5;
+    while (tries > 0) {
+        socketfd = socket(actualdata -> ai_family, actualdata -> ai_socktype, 0);
+        if (socketfd < 0) {
+            print_error("Client couldn't connect to the socket", errno, 0);
+            freeaddrinfo(actualdata);
+            return -1;
+        }
+
+        if (debug) {
+            printf("Socket created to file descriptor %i\n", socketfd);
+            fflush(stdout);
+        }
+
+        if (connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen) == 0) {
+
+            if (debug) {
+                printf("Connect has succeeded.\n");
+                fflush(stdout);
+            }
+
+            break;
+        }
+
+        print_error("Client couldn't connect to server", errno, 0);
+        close(socketfd);
+        socketfd = -1;
+        tries--;
+
+        if (debug) {
+            printf("Connect has failed, retrying...\n");
+            fflush(stdout);
+        }
+
+        if (tries > 0) {
+            sleep(1);
+        }
+    }
+
+    freeaddrinfo(actualdata);
+
+    return socketfd;
+}
+
+
+
 // -1 we just reprompt new reply
 // 0 good
 // exiting means really bad, we got something the server should've never given us.
@@ -82,6 +149,43 @@ void exit_cmd(int socketfd, int debug) {
     exit(0);
 }
 
+
+int setup_data_connection(int socketfd, const char* address, int debug) {
+
+    int error = write_all(socketfd, "D\n", 2); 
+    if (error == -1) {
+        print_error("Failed to send D command to server", errno, 0);
+        close(socketfd);
+        exit(1);
+    }
+
+    char reply[MAX_LINE];
+
+    error = read_server_reply(socketfd, reply, debug);
+    if (error == -1) {
+        return -1;
+    }
+
+    char* port_string = reply + 1;
+    if (port_string[0] == '\0') {
+        print_error("Server sent empty port for data connection", 0, 0);
+        return -1;
+    }
+
+    int datafd = connect_to_server(port_string, address, debug);
+    if (datafd < 0) {
+        fprintf(stderr, "Failed to establish data connection on port %s\n", port_string);
+        return -1;
+    }
+
+    if (debug) {
+        printf("Have successfully passed in the D command and have connected to the port %s\n", port_string);
+        fflush(stdout);
+    }
+
+    return datafd;
+}
+
 void remote_cd(int socketfd, char* arg, int debug) {
 
     char sent[MAX_LINE];
@@ -91,7 +195,7 @@ void remote_cd(int socketfd, char* arg, int debug) {
         print_error("snprintf has failed in remote_cd", errno, 0);
         return;
     }
-    else if (amount_wrote > (int)sizeof(sent)) {
+    else if (amount_wrote >= (int)sizeof(sent)) {
         print_error("snprintf has wrote more than our buffer can handle in remote_cd", 0, 0);
         return;
     }
@@ -120,6 +224,60 @@ void local_cd(char* pathname) {
         print_error("chdir has failed for the local_cd", errno, 0);
     }
 }
+
+void remote_ls(int socketfd, const char* address, int debug) {
+
+    int datafd = setup_data_connection(socketfd, address, debug);
+    if (datafd < 0) {
+        return;
+    }
+
+    int error = write_all(socketfd, "L\n", 2);
+    if (error == -1) {
+        print_error("Failed to send L command to server", errno, 0);
+        close(datafd);
+        close(socketfd);
+        exit(1);
+    }
+
+    char reply[MAX_LINE];
+    error = read_server_reply(socketfd, reply, debug);
+    if (error == -1) {
+        close(datafd);
+        return;
+    }
+
+    int pid = fork();
+    if (pid < 0) {
+        print_error("fork failed in remote_ls", errno, 0);
+        close(datafd);
+        return;
+    }
+    else if (pid == 0) {
+        error = dup2(datafd, 0);
+        if (error < 0) {
+            print_error("dup2 failed in remote_ls child", errno, 0);
+            exit(1);
+        }
+        close(datafd);
+        close(socketfd);
+
+        execlp("more", "more", "-20", (char*)NULL);
+        print_error("execlp more failed in remote_ls child", errno, 0);
+        exit(1);
+    }
+    else {
+        close(datafd);
+
+        while (waitpid(pid, NULL, 0) < 0) {
+            if (errno == EINTR) { continue; }
+            print_error("waitpid failed in remote_ls", errno, 0);
+            break;
+        }
+    }
+
+}
+
 
 void local_ls(void) {
 
@@ -186,75 +344,6 @@ void local_ls(void) {
     waitpid(pid_ls, NULL, 0);
     waitpid(pid_mr, NULL, 0);
 }
-
-
-int connect_to_server(const char *port, const char* address, int debug) {
-
-    int socketfd = -1;
-    struct addrinfo hints, *actualdata;
-    memset(&hints, 0, sizeof(hints));
-    int err;
-
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_family = AF_INET;
-
-    err = getaddrinfo(address, port, &hints, &actualdata);
-    if (err != 0) {
-        print_error("getaddrinfo has failed on Client side", err, 1);
-        return -1;
-    }
-
-    if (debug) {
-        printf("getaddrinfo has properly been set up.\n");
-        fflush(stdout);
-    } 
-
-    int tries = 5;
-    while (tries > 0) {
-        socketfd = socket(actualdata -> ai_family, actualdata -> ai_socktype, 0);
-        if (socketfd < 0) {
-            print_error("Client couldn't connect to the socket", errno, 0);
-            freeaddrinfo(actualdata);
-            return -1;
-        }
-
-        if (debug) {
-            printf("Socket created to file descriptor %i\n", socketfd);
-            fflush(stdout);
-        }
-
-        if (connect(socketfd, actualdata -> ai_addr, actualdata -> ai_addrlen) == 0) {
-
-            if (debug) {
-                printf("Connect has succeeded.\n");
-                fflush(stdout);
-            }
-
-            break;
-        }
-
-        print_error("Client couldn't connect to server", errno, 0);
-        close(socketfd);
-        socketfd = -1;
-        tries--;
-
-        if (debug) {
-            printf("Connect has failed, retrying...\n");
-            fflush(stdout);
-        }
-
-        if (tries > 0) {
-            sleep(1);
-        }
-    }
-
-    freeaddrinfo(actualdata);
-
-    return socketfd;
-}
-
-
-
 
 
 void client(const char* port, const char* address, int debug) {
@@ -379,8 +468,7 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Expected no args, but args were given to rls", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED RLS.\n");
-            fflush(stdout);
+            remote_ls(socketfd, address, debug);
         }
 
         else if (strcmp(cmd, "get") == 0) {

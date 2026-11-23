@@ -1,6 +1,148 @@
 #include "myftp.h"
 
 
+void run_ls(int connectfd, int datafd, int childpid, int debug) {
+
+    int success =  write_all(connectfd, "A\n", 2); 
+    if (success < 0) {
+        print_error("Failed to send A acknowledgement for L", errno, 0);
+        close(datafd);
+        close(connectfd);
+        exit(1);
+    }
+
+    int pid = fork();
+    if (pid == -1) {
+        print_error("fork failed for ls -l", errno, 0);
+        close(datafd);
+        return;
+    }
+    else if (pid == 0) {
+        if (dup2(datafd, 1) < 0) {
+            print_error("dup2 failed in ls child", errno, 0);
+            exit(1);
+        }
+        close(datafd);
+        close(connectfd);
+
+        execlp("ls", "ls", "-l", (char *)NULL);
+        print_error("execlp ls failed", errno, 0);
+        exit(1);
+    }
+    else {
+        close(datafd);
+
+        while (waitpid(pid, NULL, 0) < 0) {
+            if (errno == EINTR) { continue; }
+            print_error("waitpid failed for ls child", errno, 0);
+            break;
+        }
+
+        if (debug) {
+            printf("Child %i: completed ls -l transfer\n", childpid);
+            fflush(stdout);
+        }
+    }
+}
+
+
+
+int data_connection (int controlfd, int childpid, int debug) {
+
+    int listenfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (listenfd < 0) {
+        print_error("socket initialization has failed for the server", errno, 0);
+        write_all(controlfd, "ESocket creation failed\n", 24);
+        return -1;
+    }
+
+    if (debug) {
+        printf("Child %i: socket created with file descriptor %i\n", childpid, listenfd);
+        fflush(stdout);
+    }
+
+    int error;
+    error = setsockopt(listenfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
+    if (error < 0) {
+        print_error("setsockopt has failed for the server initialization", errno, 0);
+        close(listenfd);
+        write_all(controlfd, "Esetsockopt failed\n", 19);
+        return -1;
+    }
+
+    struct sockaddr_in servAddr;
+    memset(&servAddr, 0, sizeof(servAddr));
+    servAddr.sin_family = AF_INET;
+    servAddr.sin_port = htons(0);
+    servAddr.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    if ( bind( listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr)) < 0) {
+        print_error("data connection binding has failed", errno, 0);
+        close(listenfd);
+        write_all(controlfd, "EBind failed\n", 13);
+        return -1;
+    }
+
+    error = listen( listenfd, 1); 
+    if (error < 0) {
+        print_error("socketfd has failed to listen", errno, 0);
+        close(listenfd);
+        write_all(controlfd, "EListen failed\n", 15);
+        return -1;
+    }
+
+    struct sockaddr_in actual_addr;
+    socklen_t addr_len = sizeof(actual_addr);
+    error = getsockname(listenfd, (struct sockaddr *)&actual_addr, &addr_len);
+    if (error < 0) {
+        print_error("getsockname failed for data connection", errno, 0);
+        close(listenfd);
+        write_all(controlfd, "Egetsockname failed\n", 20);
+        return -1;
+    }
+
+    int port = ntohs(actual_addr.sin_port);
+
+    if (debug) {
+        printf("Child %i: data socket listening on ephemeral port %i\n", childpid, port);
+        fflush(stdout);
+    }
+
+
+    char port_message[64];
+    int message_len = snprintf(port_message, sizeof(port_message), "A%d\n", port);
+    if (write_all(controlfd, port_message, message_len) < 0) {
+        print_error("Failed to send ephemeral port to client", errno, 0);
+        close(listenfd);
+        return -1;
+    }
+
+    socklen_t length = sizeof(struct sockaddr_in);
+    struct sockaddr_in clientAddr;
+    int datafd;
+
+    while (1) {
+        datafd = accept(listenfd, (struct sockaddr *)&clientAddr, &length);
+        if (datafd < 0) {
+            if (errno == EINTR) { continue; }
+            print_error("Data socket failed to accept client connection", errno, 0);
+            close(listenfd);
+            return -1;
+        }
+        break;
+    }
+
+    close(listenfd);
+
+    if (debug) {
+        printf("Child %i: data connection established on fd %i\n", childpid, datafd);
+        fflush(stdout);
+    }
+
+    return datafd;
+}
+
+
 void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
     // start while loop here future issue
@@ -83,8 +225,11 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 write_all(connectfd, "EInvalid D format\n", 18);
                 continue;
             }
-
-
+            if (datafd != -1) {
+                close(datafd);
+                datafd = -1;
+            }
+            datafd = data_connection(connectfd, childpid, debug);
         }
 
         else if (buf[0] == 'C') {
@@ -127,10 +272,13 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-            printf("Reached where we needed for L, TEMPLATE\n");
-            fflush(stdout);
+            if (datafd == -1) {
+                write_all(connectfd, "ENo data connection established\n", 32);
+                continue;
+            }
 
-
+            run_ls(connectfd, datafd, childpid, debug);
+            datafd = -1;
         }
 
         else if (buf[0] == 'G') {
@@ -139,10 +287,18 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
+            if (datafd == -1) {
+                write_all(connectfd, "ENo data connection established\n", 32);
+                continue;
+            }
+
 
             printf("Reached where we needed for G, TEMPLATE\n");
             fflush(stdout);
 
+
+            close(datafd);
+            datafd = -1;
 
         }
 
@@ -152,8 +308,19 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
+            if (datafd == -1) {
+                write_all(connectfd, "ENo data connection established\n", 32);
+                continue;
+            }
+
+
             printf("Reached where we needed for P, TEMPLATE\n");
             fflush(stdout);
+
+
+            close(datafd);
+            datafd = -1;
+
         }
 
         else {
@@ -163,7 +330,6 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
             write_all(connectfd, "EUnknown command\n", 17);
         }
-
 
     }
     close(connectfd);
