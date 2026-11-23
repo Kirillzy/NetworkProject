@@ -1,5 +1,74 @@
 #include "myftp.h"
 
+void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug) {
+
+    // FUTURE WISE I WANNA DO SOME FUNCTION WRAPPING FOR MY WRITING ERROS TO CLIENT AND DEBUG WAY
+    int success = write_all(connectfd, "A\n", 2);
+    if (success < 0) {
+        print_error("Failed to send A acknowledgement for G", errno, 0);
+        close(datafd);
+        close(connectfd);
+        exit(1);
+    }
+
+    char* current = pathname;
+    char* previous = NULL;
+
+    while (current != NULL) {
+        previous = current;
+        current = strtok(NULL, "/");
+    }
+
+    if (previous == NULL) {
+        print_error("For some reason previous has turned NULL so G server protocol no work", 0, 0);
+        write_all(connectfd, "EG server protocol has failed\n", 30);
+        return;
+    }
+    char* regular_file = previous;
+
+    if (access(regular_file, R_OK) == -1) {
+        print_error("Our file given is not readable", errno, 0);
+        write_all(connectfd, "EG server protocol has failed\n", 30);
+        return;
+    }
+
+    struct stat statbuf;
+
+    int error = lstat(regular_file, &statbuf);
+    if (error == -1) {
+        print_error("lstat has failed in the G server protocol", errno, 0);
+        write_all(connectfd, "EG server protocol has failed\n", 30);
+        return;
+    } 
+
+    if (S_ISREG(statbuf.st_mode)) {
+        if (debug) {
+            printf("Child %i: This file is a regular file.\n", childpid);
+            fflush(stdout);
+        }
+    }
+    else {
+        print_error("file given is not regular in G protocol", 0, 0);
+        write_all(connectfd, "EG server protocol has failed\n", 30);
+
+        if (debug) {
+            printf("Child %i: This file is NOT a regular file.\n", childpid);
+            fflush(stdout);
+        }
+        return;
+    }
+
+
+    // Now server wise we can defo just do the reading writing loop.
+
+
+
+
+
+
+}
+
+
 
 void run_ls(int connectfd, int datafd, int childpid, int debug) {
 
@@ -292,9 +361,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-
-            printf("Reached where we needed for G, TEMPLATE\n");
-            fflush(stdout);
+            run_get(connectfd, datafd, buf+1, childpid, debug);
 
 
             close(datafd);
