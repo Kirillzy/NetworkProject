@@ -18,6 +18,72 @@ void send_error(int connectfd, const char* msg, int errnum) {
     write_all(connectfd, buf, len);
 }
 
+void run_put(int connectfd, int datafd, char* pathname, int childpid, int debug) {
+
+
+    char path_copy[MAX_LINE];
+    snprintf(path_copy, sizeof(path_copy), "%s", pathname);
+
+    char* local_filename = NULL;
+    char* token = strtok(path_copy, "/");
+    while (token != NULL) {
+        local_filename = token;
+        token = strtok(NULL, "/");
+    }
+
+    if (local_filename == NULL) {
+        print_error("Invalid pathname in the P protocol", 0, 0);
+        send_error(connectfd, "Invalid pathname occured in the P protocol", 0);
+        return;
+    }
+
+
+    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (filefd < 0) {
+        int errnum = errno;
+        print_error("open has failed for filefd when using the P protocol", errnum, 0);
+        send_error(connectfd, "open has failed for filefd in P protocol", errnum);
+        return;
+    }
+
+    int success = write_all(connectfd, "A\n", 2);
+    if (success < 0) {
+        print_error("Failed to send A acknowledgement for P", errno, 0);
+        close(datafd);
+        close(connectfd);
+        exit(1);
+    }
+
+
+    char file_buf[DATA_BUF];
+    int amount_read;
+    while (( amount_read = read(datafd, file_buf, sizeof(file_buf) )) > 0) {
+
+        int success = write_all(filefd, file_buf, amount_read);
+        if ( success < 0 ) {
+            print_error("write_all failed on filefd during the P protocol", errno, 0);
+            close(filefd);
+            close(datafd);
+            close(connectfd);
+            exit(1);
+        }
+    }
+
+
+    if (amount_read < 0) {
+        print_error("read failed on local file during the P protocol", errno, 0);
+    }
+
+
+    if (debug) {
+        printf("Child %i: Finished transferring %s\n", childpid, local_filename);
+        fflush(stdout);
+    }
+
+    close(filefd);
+}
+
+
 void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug) {
 
     struct stat statbuf;
@@ -57,7 +123,6 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
     int success = write_all(connectfd, "A\n", 2);
     if (success < 0) {
         print_error("Failed to send A acknowledgement for G", errno, 0);
-        close(datafd);
         close(connectfd);
         exit(1);
     }
@@ -100,7 +165,6 @@ void run_ls(int connectfd, int datafd, int childpid, int debug) {
     int pid = fork();
     if (pid == -1) {
         print_error("fork failed for ls -l", errno, 0);
-        close(datafd);
         return;
     }
     else if (pid == 0) {
@@ -116,8 +180,6 @@ void run_ls(int connectfd, int datafd, int childpid, int debug) {
         exit(1);
     }
     else {
-        close(datafd);
-
         while (waitpid(pid, NULL, 0) < 0) {
             if (errno == EINTR) { continue; }
             print_error("waitpid failed for ls child", errno, 0);
@@ -365,6 +427,8 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
 
             run_ls(connectfd, datafd, childpid, debug);
+
+            close(datafd);
             datafd = -1;
         }
 
@@ -397,10 +461,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-
-            printf("Reached where we needed for P, TEMPLATE\n");
-            fflush(stdout);
-
+            run_put(connectfd, datafd, buf+1, childpid, debug);
 
             close(datafd);
             datafd = -1;

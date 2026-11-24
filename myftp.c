@@ -1,6 +1,4 @@
 #include "myftp.h"
-#define MAX_LINE 4200
-#define DATA_BUF 4096 
 
 int connect_to_server(const char *port, const char* address, int debug) {
 
@@ -224,7 +222,7 @@ void remote_cd(int socketfd, char* pathname, int debug) {
 }
 
 void show(int socketfd, const char* address, const char* pathname, int debug) {
-    
+
     int datafd = setup_data_connection(socketfd, address, debug);
     if (datafd < 0) {
         return;
@@ -271,6 +269,84 @@ void show(int socketfd, const char* address, const char* pathname, int debug) {
             break;
         }
     }
+}
+
+void put(int socketfd, const char* address, const char* pathname, int debug) {
+
+    struct stat statbuf;
+
+    int error = lstat(pathname, &statbuf);
+    if (error == -1) {
+        print_error("lstat has failed in the put command", errno, 0);
+        return;
+    } 
+
+    if ( !S_ISREG(statbuf.st_mode) )  {
+        print_error("file given is not regular in put command", 0, 0);
+
+        if (debug) {
+            printf("This file is NOT a regular file.\n");
+            fflush(stdout);
+        }
+        return;
+    }
+
+    if (debug) {
+        printf("This file is a regular file.\n");
+        fflush(stdout);
+    }
+
+    int filefd = open(pathname, O_RDONLY);
+    if (filefd < 0) {
+        print_error("open has failed in the put command for fileds", errno, 0);
+        return;
+    }
+
+    int datafd = setup_data_connection(socketfd, address, debug);
+    if (datafd < 0) {
+        close(filefd);
+        return;
+    }
+
+    error = send_server(socketfd, pathname, 'P');
+    if (error == -1) {
+        close(datafd);
+        close(filefd);
+        return;
+    }
+
+    char reply[MAX_LINE];
+    error = read_server_reply(socketfd, reply, debug);
+    if (error == -1) {
+        close(datafd);
+        close(filefd);
+        return;
+    }
+
+
+    char file_buf[DATA_BUF];
+    int amount_read;
+    while (( amount_read = read(filefd, file_buf, sizeof(file_buf) )) > 0) {
+
+        int success = write_all(datafd, file_buf, amount_read);
+        if ( success < 0 ) {
+            print_error("write_all failed on datafd during put command", errno, 0);
+            break;
+        }
+    }
+
+    if (amount_read < 0) {
+        print_error("read failed on local file during put command", errno, 0);
+    }
+
+    if (debug) {
+        printf("Finished transferring %s\n", pathname);
+        fflush(stdout);
+    }
+
+
+    close(filefd);
+    close(datafd);
 }
 
 void get(int socketfd, const char* address, const char* pathname, int debug) {
@@ -629,9 +705,7 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Too many arguments were given to put, needs 1 arg", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED PUT <PATHNAME>.\n");
-            fflush(stdout);
-
+            put(socketfd, address, arg1, debug);
         }
 
         else {
