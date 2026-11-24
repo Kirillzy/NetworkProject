@@ -1,53 +1,36 @@
 #include "myftp.h"
 
+void send_error(int connectfd, const char *msg, int errnum) {
+    char buf[MAX_LINE];
+    int len;
+
+    if (errnum != 0) {
+        len = snprintf(buf, sizeof(buf), "ECustom Error: %s. Real Error (%i): %s.\n", msg, errnum, strerror(errnum));
+    } else {
+        len = snprintf(buf, sizeof(buf), "ECustom Error: %s.\n", msg);
+    }
+
+    if (len < 0 || len >= (int)sizeof(buf)) {
+        write_all(connectfd, "EServer error happened but buffer overflowed error message.\n", 60);
+        return;
+    }
+
+    write_all(connectfd, buf, len);
+}
+
 void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug) {
-
-    // FUTURE WISE I WANNA DO SOME FUNCTION WRAPPING FOR MY WRITING ERROS TO CLIENT AND DEBUG WAY
-    int success = write_all(connectfd, "A\n", 2);
-    if (success < 0) {
-        print_error("Failed to send A acknowledgement for G", errno, 0);
-        close(datafd);
-        close(connectfd);
-        exit(1);
-    }
-
-    char* current = pathname;
-    char* previous = NULL;
-
-    while (current != NULL) {
-        previous = current;
-        current = strtok(NULL, "/");
-    }
-
-    if (previous == NULL) {
-        print_error("For some reason previous has turned NULL so G server protocol no work", 0, 0);
-        write_all(connectfd, "EG server protocol has failed\n", 30);
-        return;
-    }
-    char* regular_file = previous;
-
-    if (access(regular_file, R_OK) == -1) {
-        print_error("Our file given is not readable", errno, 0);
-        write_all(connectfd, "EG server protocol has failed\n", 30);
-        return;
-    }
 
     struct stat statbuf;
 
-    int error = lstat(regular_file, &statbuf);
+    int error = lstat(pathname, &statbuf);
     if (error == -1) {
-        print_error("lstat has failed in the G server protocol", errno, 0);
-        write_all(connectfd, "EG server protocol has failed\n", 30);
+        int errnum = errno;
+        print_error("lstat has failed in the G server protocol", errnum, 0);
+        send_error(connectfd, "G server protocol has failed", errnum);
         return;
     } 
 
-    if (S_ISREG(statbuf.st_mode)) {
-        if (debug) {
-            printf("Child %i: This file is a regular file.\n", childpid);
-            fflush(stdout);
-        }
-    }
-    else {
+    if ( !S_ISREG(statbuf.st_mode) )  {
         print_error("file given is not regular in G protocol", 0, 0);
         write_all(connectfd, "EG server protocol has failed\n", 30);
 
@@ -58,8 +41,22 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
         return;
     }
 
+    if (debug) {
+        printf("Child %i: This file is a regular file.\n", childpid);
+        fflush(stdout);
+    }
+
+
 
     // Now server wise we can defo just do the reading writing loop.
+
+    int success = write_all(connectfd, "A\n", 2);
+    if (success < 0) {
+        print_error("Failed to send A acknowledgement for G", errno, 0);
+        close(datafd);
+        close(connectfd);
+        exit(1);
+    }
 
 
 
@@ -116,12 +113,13 @@ void run_ls(int connectfd, int datafd, int childpid, int debug) {
 
 
 
-int data_connection (int controlfd, int childpid, int debug) {
+int data_connection(int controlfd, int childpid, int debug) {
 
     int listenfd = socket(AF_INET, SOCK_STREAM, 0);
     if (listenfd < 0) {
-        print_error("socket initialization has failed for the server", errno, 0);
-        write_all(controlfd, "ESocket creation failed\n", 24);
+        int errnum = errno;
+        print_error("socket initialization has failed for the server", errnum, 0);
+        send_error(controlfd, "Socket creation failed in protocol D", errnum);
         return -1;
     }
 
@@ -133,9 +131,10 @@ int data_connection (int controlfd, int childpid, int debug) {
     int error;
     error = setsockopt(listenfd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
     if (error < 0) {
-        print_error("setsockopt has failed for the server initialization", errno, 0);
+        int errnum = errno;
+        print_error("setsockopt has failed for the server initialization", errnum, 0);
         close(listenfd);
-        write_all(controlfd, "Esetsockopt failed\n", 19);
+        send_error(controlfd, "setsockopt failed in protocol D", errnum);
         return -1;
     }
 
@@ -145,18 +144,21 @@ int data_connection (int controlfd, int childpid, int debug) {
     servAddr.sin_port = htons(0);
     servAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    if ( bind( listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr)) < 0) {
-        print_error("data connection binding has failed", errno, 0);
+    error = bind(listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr));
+    if ( error < 0) {
+        int errnum = errno;
+        print_error("data connection binding has failed", errnum, 0);
         close(listenfd);
-        write_all(controlfd, "EBind failed\n", 13);
+        send_error(controlfd, "bind failed in protocol D", errnum);
         return -1;
     }
 
-    error = listen( listenfd, 1); 
+    error = listen(listenfd, 1); 
     if (error < 0) {
-        print_error("socketfd has failed to listen", errno, 0);
+        int errnum = errno;
+        print_error("socketfd has failed to listen", errnum, 0);
         close(listenfd);
-        write_all(controlfd, "EListen failed\n", 15);
+        send_error(controlfd, "listen failed in protocol D", errnum);
         return -1;
     }
 
@@ -164,9 +166,11 @@ int data_connection (int controlfd, int childpid, int debug) {
     socklen_t addr_len = sizeof(actual_addr);
     error = getsockname(listenfd, (struct sockaddr *)&actual_addr, &addr_len);
     if (error < 0) {
-        print_error("getsockname failed for data connection", errno, 0);
+        int errnum = errno;
+        print_error("getsockname failed for data connection", errnum, 0);
         close(listenfd);
-        write_all(controlfd, "Egetsockname failed\n", 20);
+        send_error(controlfd, "getsockname failed in protocol D", errnum);
+        // I feel like we can go for a backup here no???
         return -1;
     }
 
@@ -181,8 +185,10 @@ int data_connection (int controlfd, int childpid, int debug) {
     char port_message[64];
     int message_len = snprintf(port_message, sizeof(port_message), "A%d\n", port);
     if (write_all(controlfd, port_message, message_len) < 0) {
-        print_error("Failed to send ephemeral port to client", errno, 0);
+        int errnum = errno;
+        print_error("Failed to send ephemeral port to client", errnum, 0);
         close(listenfd);
+        send_error(controlfd, "Server failed sending ephemeral port to client", errnum);
         return -1;
     }
 
@@ -193,9 +199,11 @@ int data_connection (int controlfd, int childpid, int debug) {
     while (1) {
         datafd = accept(listenfd, (struct sockaddr *)&clientAddr, &length);
         if (datafd < 0) {
-            if (errno == EINTR) { continue; }
-            print_error("Data socket failed to accept client connection", errno, 0);
+            int errnum = errno;
+            if (errnum == EINTR) { continue; }
+            print_error("Data socket failed to accept client connection", errnum, 0);
             close(listenfd);
+            send_error(controlfd, "Data socket failed to accept client connection for D protocol", errnum);
             return -1;
         }
         break;
@@ -239,7 +247,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
     char buf[MAX_LINE];
 
     while(1) {
-        
+
         int success = read_line(connectfd, buf);
 
         if (success == -3) {
@@ -256,20 +264,17 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             exit(1);
         }
         else if (success == -2) {
-            write_all(connectfd, "ECommand line too long\n", 23);
+            send_error(connectfd, "Command line too long, overflow", 0);
             continue;
         }
         else if (success == 0) {
-            write_all(connectfd, "EEmpty command\n", 15);
+            send_error(connectfd, "Empty command given", 0);
             continue;
         }
 
-        // Valid command line in buf: buf[0] ('Q', 'D', 'C', 'L', 'G', 'P')
-
-        // Exit command
         if (buf[0] == 'Q') {
             if (buf[1] != '\0') {
-                write_all(connectfd, "EInvalid Q format\n", 18);
+                send_error(connectfd, "Invalid Q format", 0);
                 continue;
             }
             success = write_all(connectfd, "A\n", 2);
@@ -291,7 +296,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
         else if (buf[0] == 'D') {
             if (buf[1] != '\0') {
-                write_all(connectfd, "EInvalid D format\n", 18);
+                send_error(connectfd, "Invalid D format", 0);
                 continue;
             }
             if (datafd != -1) {
@@ -303,27 +308,22 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
         else if (buf[0] == 'C') {
             if (buf[1] == '\0') {
-                write_all(connectfd, "EInvalid C format\n", 18);
+                send_error(connectfd, "Invalid C format", 0);
                 continue;
             }
 
-            int success = chdir(buf + 1);
+            success = chdir(buf + 1);
             if (success == -1) {
-                print_error("chdir has failed for the rcd server side", errno, 0);
+                int error = errno;
+                print_error("chdir has failed for the rcd server side", error, 0);
                 if (debug) {
                     printf("Child %i: chdir has failed for the rcd server side", childpid);
                     fflush(stdout);
                 }
-                char error_message[MAX_LINE];
-                int amount_read = snprintf(error_message, sizeof(error_message), "E%s\n", strerror(errno));
-                if (amount_read < 0 || amount_read >= (int)sizeof(error_message)) {
-                    write_all(connectfd, "EChdir failed\n", 14);
-                } else {
-                    write_all(connectfd, error_message, amount_read);
-                }
+                send_error(connectfd, "chdir has failed to word for the C/chdir protocol", error);
+
                 continue;
             }
-
 
             if (debug) {
                 printf("Child %i: changed directory to %s\n", childpid, buf + 1);
@@ -331,18 +331,16 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
 
             write_all(connectfd, "A\n", 2);
-
-
         }
 
         else if (buf[0] == 'L') {
             if (buf[1] != '\0') {
-                write_all(connectfd, "EInvalid L format\n", 18);
+                send_error(connectfd, "Invalid L format", 0);
                 continue;
             }
 
             if (datafd == -1) {
-                write_all(connectfd, "ENo data connection established\n", 32);
+                send_error(connectfd, "No data connection established before using protocol L", 0);
                 continue;
             }
 
@@ -352,17 +350,16 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
         else if (buf[0] == 'G') {
             if (buf[1] == '\0') {
-                write_all(connectfd, "EInvalid G format\n", 18);
+                send_error(connectfd, "Invalid G format", 0);
                 continue;
             }
 
             if (datafd == -1) {
-                write_all(connectfd, "ENo data connection established\n", 32);
+                send_error(connectfd, "No data connection established", 0);
                 continue;
             }
 
             run_get(connectfd, datafd, buf+1, childpid, debug);
-
 
             close(datafd);
             datafd = -1;
@@ -371,12 +368,12 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
         else if (buf[0] == 'P') {
             if (buf[1] == '\0') {
-                write_all(connectfd, "EInvalid P format\n", 18);
+                send_error(connectfd, "Invalid P format", 0);
                 continue;
             }
 
             if (datafd == -1) {
-                write_all(connectfd, "ENo data connection established\n", 32);
+                send_error(connectfd, "No data connection established", 0);
                 continue;
             }
 
@@ -395,7 +392,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 printf("Child %i: Unknown command '%c'\n", childpid, buf[0]);
                 fflush(stdout);
             }
-            write_all(connectfd, "EUnknown command\n", 17);
+            send_error(connectfd, "Unknown command given in protocol letters section", 0);
         }
 
     }
@@ -431,7 +428,7 @@ int server_init(int debug) {
     servAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if ( bind( listenfd, (struct sockaddr *) &servAddr, sizeof(servAddr)) < 0) {
-        print_error("Server binding has failed", errno, 0);
+        print_error("server binding has failed", errno, 0);
         close(listenfd);
         return -1;
     }
@@ -463,7 +460,7 @@ void server(int debug) {
     if (listenfd == -1) { exit(1); }
 
     if (debug) { 
-        printf("Parent: Server initilized successfully.\n"); 
+        printf("Parent: server initilized successfully.\n"); 
         fflush(stdout);
     }
 
