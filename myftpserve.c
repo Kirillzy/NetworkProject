@@ -26,13 +26,13 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
     if (error == -1) {
         int errnum = errno;
         print_error("lstat has failed in the G server protocol", errnum, 0);
-        send_error(connectfd, "G server protocol has failed", errnum);
+        send_error(connectfd, "lstat has failed for requested file in G protocol", errnum);
         return;
     } 
 
     if ( !S_ISREG(statbuf.st_mode) )  {
         print_error("file given is not regular in G protocol", 0, 0);
-        write_all(connectfd, "EG server protocol has failed\n", 30);
+        send_error(connectfd, "G server protocol has failed, requested path is not regular", 0);
 
         if (debug) {
             printf("Child %i: This file is NOT a regular file.\n", childpid);
@@ -46,9 +46,13 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
         fflush(stdout);
     }
 
-
-
-    // Now server wise we can defo just do the reading writing loop.
+    int filefd = open(pathname, O_RDONLY);
+    if (filefd < 0) {
+        int errnum = errno;
+        print_error("open has failed in G protocol", errnum, 0);
+        send_error(connectfd, "Failed to open requested file in G protocol", errnum);
+        return;
+    }
 
     int success = write_all(connectfd, "A\n", 2);
     if (success < 0) {
@@ -58,11 +62,27 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
         exit(1);
     }
 
+    char file_buf[DATA_BUF];
+    int amount_read;
+    while (( amount_read = read(filefd, file_buf, sizeof(file_buf) )) > 0) {
 
+        int success = write_all(datafd, file_buf, amount_read);
+        if ( success < 0 ) {
+            print_error("write_all failed on datafd during G", errno, 0);
+            break;
+        }
+    }
 
+    if (amount_read < 0) {
+        print_error("read failed on local file during G", errno, 0);
+    }
 
+    if (debug) {
+        printf("Child %i: finished transferring %s\n", childpid, pathname);
+        fflush(stdout);
+    }
 
-
+    close(filefd);
 }
 
 
