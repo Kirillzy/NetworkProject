@@ -186,36 +186,110 @@ int setup_data_connection(int socketfd, const char* address, int debug) {
     return datafd;
 }
 
-void remote_cd(int socketfd, char* arg, int debug) {
+int send_server(int socketfd, const char* pathname, char protocol) {
 
-    char sent[MAX_LINE];
+    char send[MAX_LINE];
 
-    int amount_wrote = snprintf(sent, sizeof(sent), "C%s\n", arg);
+    int amount_wrote = snprintf(send, sizeof(send), "%c%s\n", protocol, pathname);
     if (amount_wrote < 0) {
-        print_error("snprintf has failed in remote_cd", errno, 0);
-        return;
+        print_error("snprintf has failed in send_server", errno, 0);
+        return -1;
     }
-    else if (amount_wrote >= (int)sizeof(sent)) {
-        print_error("snprintf has wrote more than our buffer can handle in remote_cd", 0, 0);
-        return;
+    else if (amount_wrote >= (int)sizeof(send)) {
+        print_error("Command exceeds buffer size in send_server", 0, 0);
+        return -1;
     }
 
-    int success = write_all(socketfd, sent, amount_wrote);
+    int success = write_all(socketfd, send, amount_wrote);
     if (success == -1) {
-        print_error("Failed to send C command to server", errno, 0);
+        print_error("Failed to send protocol command to server", errno, 0);
         close(socketfd);
         exit(1);
     }
 
+    return 0;
+}
+
+void remote_cd(int socketfd, char* pathname, int debug) {
+
+    int error = send_server(socketfd, pathname, 'C');
+    if (error == -1) { return; }
+
     char reply[DATA_BUF];
 
-    success = read_server_reply(socketfd, reply, debug);
+    int success = read_server_reply(socketfd, reply, debug);
     if (success == -1) {
         return;
     }
 }
 
+void get(int socketfd, const char* address, const char* pathname, int debug) {
 
+    int datafd = setup_data_connection(socketfd, address, debug);
+    if (datafd < 0) {
+        return;
+    }
+
+    int error = send_server(socketfd, pathname, 'G');
+    if (error == -1) {
+        close(datafd);
+        return;
+    }
+
+    char reply[MAX_LINE];
+    error = read_server_reply(socketfd, reply, debug);
+    if (error == -1) {
+        close(datafd);
+        return;
+    }
+
+    char path_copy[MAX_LINE];
+    snprintf(path_copy, sizeof(path_copy), "%s", pathname);
+
+    char* local_filename = NULL;
+    char* token = strtok(path_copy, "/");
+    while (token != NULL) {
+        local_filename = token;
+        token = strtok(NULL, "/");
+    }
+
+    if (local_filename == NULL) {
+        print_error("Invalid pathname in get", 0, 0);
+        close(datafd);
+        return;
+    }
+
+    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (filefd < 0) {
+        print_error("open has failed when using the get command", errno, 0);
+        close(datafd);
+        return;
+    }
+
+    char file_buf[DATA_BUF];
+    int amount_read;
+    while (( amount_read = read(datafd, file_buf, sizeof(file_buf) )) > 0) {
+
+        int success = write_all(filefd, file_buf, amount_read);
+        if ( success < 0 ) {
+            print_error("write_all failed on filefd during the get command", errno, 0);
+            break;
+        }
+    }
+
+    if (amount_read < 0) {
+        print_error("read failed on local file during the get command", errno, 0);
+    }
+
+    if (debug) {
+        printf("Finished transferring %s\n", local_filename);
+        fflush(stdout);
+    }
+
+    close(filefd);
+    close(datafd);
+
+}
 
 void local_cd(char* pathname) {
 
@@ -480,9 +554,8 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Too many arguments were given to get, needs 1 arg", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED GET <PATHNAME>.\n");
-            fflush(stdout);
 
+            get(socketfd, address, arg1, debug);
         }
 
         else if (strcmp(cmd, "show") == 0) {

@@ -1,6 +1,6 @@
 #include "myftp.h"
 
-void send_error(int connectfd, const char *msg, int errnum) {
+void send_error(int connectfd, const char* msg, int errnum) {
     char buf[MAX_LINE];
     int len;
 
