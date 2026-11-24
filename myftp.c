@@ -223,6 +223,56 @@ void remote_cd(int socketfd, char* pathname, int debug) {
     }
 }
 
+void show(int socketfd, const char* address, const char* pathname, int debug) {
+    
+    int datafd = setup_data_connection(socketfd, address, debug);
+    if (datafd < 0) {
+        return;
+    }
+
+    int error = send_server(socketfd, pathname, 'G');
+    if (error == -1) {
+        close(datafd);
+        return;
+    }
+
+    char reply[MAX_LINE];
+    error = read_server_reply(socketfd, reply, debug);
+    if (error == -1) {
+        close(datafd);
+        return;
+    }
+
+    int pid = fork();
+    if (pid < 0) {
+        print_error("fork failed in show command", errno, 0);
+        close(datafd);
+        return;
+    }
+    else if (pid == 0) {
+        error = dup2(datafd, 0);
+        if (error < 0) {
+            print_error("dup2 failed in show command child", errno, 0);
+            exit(1);
+        }
+        close(datafd);
+        close(socketfd);
+
+        execlp("more", "more", "-20", (char*)NULL);
+        print_error("execlp more failed in show command child", errno, 0);
+        exit(1);
+    }
+    else {
+        close(datafd);
+
+        while (waitpid(pid, NULL, 0) < 0) {
+            if (errno == EINTR) { continue; }
+            print_error("waitpid failed in show command", errno, 0);
+            break;
+        }
+    }
+}
+
 void get(int socketfd, const char* address, const char* pathname, int debug) {
 
     int datafd = setup_data_connection(socketfd, address, debug);
@@ -567,9 +617,7 @@ void client(const char* port, const char* address, int debug) {
                 print_error("Too many arguments were given to show, needs 1 arg", 0, 0);
                 continue;
             }
-            printf("TEMPLATE, WILL PUT IN COMMAND LATER, PROPERLY REACHED SHOW <PATHNAME>.\n");
-            fflush(stdout);
-
+            show(socketfd, address, arg1, debug);
         }
 
         else if (strcmp(cmd, "put") == 0) {

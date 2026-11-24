@@ -4,8 +4,7 @@ Present Issues
 
 [-] Add edge case parsers for cd "My Project" and/or My\ Project (optional)
 
-[10] Handle get <pathname> between server and client
-[11] Handle show <pathname> between server and client
+
 [12] Handle put <pathname> between server and client
 
 Completed Issues
@@ -19,3 +18,5 @@ Completed Issues
 [7] Client's Local User Commands (exit) w/ server
 [8] Handle rcd <pathname> between server and client
 [9] Handle rls between server and client
+[10] Handle get <pathname> between server and client
+[11] Handle show <pathname> between server and client
