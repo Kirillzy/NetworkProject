@@ -66,10 +66,6 @@ int connect_to_server(const char *port, const char* address, int debug) {
 }
 
 
-
-// -1 we just reprompt new reply
-// 0 good
-// exiting means really bad, we got something the server should've never given us.
 int read_server_reply(int socketfd, char* reply, int debug) {
     int success = read_line(socketfd, reply);
     if (success <= 0) {
@@ -132,6 +128,8 @@ void exit_cmd(int socketfd, int debug) {
     }
     else if (buf[0] != 'A') {
         fprintf(stderr, "Unexpected server response: %s\n", buf);
+        close(socketfd);
+        exit(1);
     }
 
     if (debug) {
@@ -524,9 +522,8 @@ void local_ls(void) {
 
     else if (pid_mr == 0) {
 
-        // note closes can fail
         close(pipefd[1]);
-        
+
         if (dup2(pipefd[0], 0) == -1) {
             print_error("dup2 failed in local_ls for more portion", errno, 0);
             exit(1);
@@ -576,11 +573,12 @@ void client(const char* port, const char* address, int debug) {
                 printf("\nEOF reached on stdin, exiting...\n");
                 fflush(stdout);
             }
+            print_error("Input reached EOF on stdin when newline was expected", 0, 0);
             exit_cmd(socketfd, debug);
         } 
         else if (status == -2) {
             print_error("Input exceeded maximum line length", 0, 0);
-            continue; // Reprompt user
+            continue; 
         } 
         else if (status < 0) {
             close(socketfd);
@@ -607,7 +605,7 @@ void client(const char* port, const char* address, int debug) {
         char *arg1 = strtok(NULL, " \t\r\n\v\f");
         char *arg2 = strtok(NULL, " \t\r\n\v\f");
 
-        // handling the commands here
+
 
         if (strcmp(cmd, "exit") == 0) {
             if (arg1 != NULL) {
@@ -713,13 +711,12 @@ void client(const char* port, const char* address, int debug) {
         }
     }
  
-    // Truthfully this never gets reached.
     close(socketfd);
 }
 
 
 int main(int argc, char const *argv[]){
-    
+ 
     signal(SIGPIPE, SIG_IGN);
 
     if (argc < 3) { 

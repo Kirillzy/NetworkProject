@@ -21,10 +21,10 @@
 
 #define QUEUE 4
 #define PORT 21212
-#define MAX_LINE 4200   // (4096) + command prefix + '\n' + '\0'
+#define MAX_LINE 4200
 #define DATA_BUF 4096
 
-static inline void print_error(char* msg, int error, int is_gai) {
+static inline void print_error(const char* msg, int error, int is_gai) {
 
     if (is_gai == 1) {
         fprintf(stderr, "Custom Error: %s. Real Error (%i): %s\n", msg, error, gai_strerror(error));
@@ -49,8 +49,6 @@ static inline int write_all(int fd, const char *buf, int len) {
             if (amount_written < 0 && error == EINTR) {
                 continue;
             }
-            // client wise, fully close 
-            // server wise only close clients connection
             print_error("write has failed", error, 0);
             return -1;
         }
@@ -73,11 +71,11 @@ static inline int read_line(int fd, char* buf) {
             buf[total_amount_read] = '\0';
 
             if (total_amount_read == 0) {
-                return -3; // Clean EOF
+                return -3;
             }
             else {
                 print_error("Stream closed midway before encountering newline", 0, 0);
-                return -1; // Stream closed midway before '\n'
+                return -1;
             }
         }
         else if( amount_read < 0 ) {
@@ -85,7 +83,7 @@ static inline int read_line(int fd, char* buf) {
             if (error == EINTR) { continue; }
             print_error("Read failed", error, 0);
             buf[total_amount_read] = '\0';
-            return -1; // real read error
+            return -1;
         }
 
         if (ch == '\n') {
@@ -111,7 +109,7 @@ static inline int read_line(int fd, char* buf) {
         if (ch == '\n') { break; }
     }
 
-    return -2; // Error for the fact we had to drain it.
+    return -2;
 }
 
 

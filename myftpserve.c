@@ -18,7 +18,7 @@ void send_error(int connectfd, const char* msg, int errnum) {
     write_all(connectfd, buf, len);
 }
 
-void run_put(int connectfd, int datafd, char* pathname, int childpid, int debug) {
+void run_put(int connectfd, int datafd, char* pathname, int childpid) {
 
 
     char path_copy[MAX_LINE];
@@ -46,9 +46,13 @@ void run_put(int connectfd, int datafd, char* pathname, int childpid, int debug)
         return;
     }
 
+    printf("Child %i: Reading file %s from client.\n", childpid, local_filename);
+    fflush(stdout);
+
     int success = write_all(connectfd, "A\n", 2);
     if (success < 0) {
         print_error("Failed to send A acknowledgement for P", errno, 0);
+        close(filefd);
         close(datafd);
         close(connectfd);
         exit(1);
@@ -62,10 +66,7 @@ void run_put(int connectfd, int datafd, char* pathname, int childpid, int debug)
         int success = write_all(filefd, file_buf, amount_read);
         if ( success < 0 ) {
             print_error("write_all failed on filefd during the P protocol", errno, 0);
-            close(filefd);
-            close(datafd);
-            close(connectfd);
-            exit(1);
+            break;
         }
     }
 
@@ -75,10 +76,8 @@ void run_put(int connectfd, int datafd, char* pathname, int childpid, int debug)
     }
 
 
-    if (debug) {
-        printf("Child %i: Finished transferring %s\n", childpid, local_filename);
-        fflush(stdout);
-    }
+    printf("Child %i: Finished transferring %s from client.\n", childpid, local_filename);
+    fflush(stdout);
 
     close(filefd);
 }
@@ -120,6 +119,9 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
         return;
     }
 
+    printf("Child %i: Writing file %s to client.\n", childpid, pathname);
+    fflush(stdout);
+
     int success = write_all(connectfd, "A\n", 2);
     if (success < 0) {
         print_error("Failed to send A acknowledgement for G", errno, 0);
@@ -142,17 +144,16 @@ void run_get(int connectfd, int datafd, char* pathname, int childpid, int debug)
         print_error("read failed on local file during G", errno, 0);
     }
 
-    if (debug) {
-        printf("Child %i: finished transferring %s\n", childpid, pathname);
-        fflush(stdout);
-    }
+
+    printf("Child %i: Finished transferring %s to client.\n", childpid, pathname);
+    fflush(stdout);
 
     close(filefd);
 }
 
 
 
-void run_ls(int connectfd, int datafd, int childpid, int debug) {
+void run_ls(int connectfd, int datafd, int childpid) {
 
     int success =  write_all(connectfd, "A\n", 2); 
     if (success < 0) {
@@ -186,10 +187,8 @@ void run_ls(int connectfd, int datafd, int childpid, int debug) {
             break;
         }
 
-        if (debug) {
-            printf("Child %i: completed ls -l transfer\n", childpid);
-            fflush(stdout);
-        }
+        printf("Child %i: completed ls -l transfer\n", childpid);
+        fflush(stdout);
     }
 }
 
@@ -252,7 +251,6 @@ int data_connection(int controlfd, int childpid, int debug) {
         print_error("getsockname failed for data connection", errnum, 0);
         close(listenfd);
         send_error(controlfd, "getsockname failed in protocol D", errnum);
-        // I feel like we can go for a backup here no???
         return -1;
     }
 
@@ -267,10 +265,8 @@ int data_connection(int controlfd, int childpid, int debug) {
     char port_message[64];
     int message_len = snprintf(port_message, sizeof(port_message), "A%d\n", port);
     if (write_all(controlfd, port_message, message_len) < 0) {
-        int errnum = errno;
-        print_error("Failed to send ephemeral port to client", errnum, 0);
+        print_error("Failed to send ephemeral port to client", errno, 0);
         close(listenfd);
-        send_error(controlfd, "Server failed sending ephemeral port to client", errnum);
         return -1;
     }
 
@@ -304,7 +300,7 @@ int data_connection(int controlfd, int childpid, int debug) {
 
 void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
-    // start while loop here future issue
+
     char hostName[NI_MAXHOST];
     int hostEntry;
     hostEntry = getnameinfo( (struct sockaddr*)clientAddr, sizeof(*clientAddr), hostName, sizeof(hostName), NULL, 0, NI_NUMERICSERV);
@@ -318,7 +314,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
         fflush(stdout);
     }
 
-    // Now do my commands in here
+
 
     int childpid = getpid();
 
@@ -365,7 +361,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                     printf("write_all has failed when in Q section...\n");
                     fflush(stdout);
                 }
-                // I dont believe I would be able to send the error to client since write failed lol
+
             }
             if (datafd != -1) { close(datafd); }
 
@@ -407,10 +403,8 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-            if (debug) {
-                printf("Child %i: changed directory to %s\n", childpid, buf + 1);
-                fflush(stdout);
-            }
+            printf("Child %i: changed directory to %s\n", childpid, buf + 1);
+            fflush(stdout);
 
             write_all(connectfd, "A\n", 2);
         }
@@ -426,7 +420,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-            run_ls(connectfd, datafd, childpid, debug);
+            run_ls(connectfd, datafd, childpid);
 
             close(datafd);
             datafd = -1;
@@ -461,7 +455,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
 
-            run_put(connectfd, datafd, buf+1, childpid, debug);
+            run_put(connectfd, datafd, buf+1, childpid);
 
             close(datafd);
             datafd = -1;
