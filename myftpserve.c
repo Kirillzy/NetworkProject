@@ -38,7 +38,7 @@ void run_put(int connectfd, int datafd, char* pathname, int childpid) {
     }
 
 
-    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_EXCL, 0644);
     if (filefd < 0) {
         int errnum = errno;
         print_error("open has failed for filefd when using the P protocol", errnum, 0);
@@ -363,7 +363,11 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 }
 
             }
-            if (datafd != -1) { close(datafd); }
+            if (datafd != -1) { 
+                send_error(connectfd, "Data connection shouldn't be established before using Q protocol", 0);
+                close(datafd); 
+                datafd = -1;
+            }
 
             printf("Child %i: Quitting...\n", childpid);
             fflush(stdout);
@@ -378,6 +382,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
             if (datafd != -1) {
+                send_error(connectfd, "Data connection shouldn't be established before using D protocol", 0);
                 close(datafd);
                 datafd = -1;
             }
@@ -388,6 +393,13 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             if (buf[1] == '\0') {
                 send_error(connectfd, "Invalid C format", 0);
                 continue;
+            }
+
+            if (datafd != -1) {
+                // error out
+                send_error(connectfd, "Data connection shouldn't be established before using C protocol", 0);
+                close(datafd);
+                datafd = -1;
             }
 
             success = chdir(buf + 1);
@@ -433,7 +445,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
 
             if (datafd == -1) {
-                send_error(connectfd, "No data connection established", 0);
+                send_error(connectfd, "No data connection established before using protocol G", 0);
                 continue;
             }
 
@@ -451,7 +463,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
 
             if (datafd == -1) {
-                send_error(connectfd, "No data connection established", 0);
+                send_error(connectfd, "No data connection established before using protocol P", 0);
                 continue;
             }
 

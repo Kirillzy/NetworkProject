@@ -383,7 +383,7 @@ void get(int socketfd, const char* address, const char* pathname, int debug) {
         return;
     }
 
-    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int filefd = open(local_filename, O_WRONLY | O_CREAT | O_EXCL, 0644);
     if (filefd < 0) {
         print_error("open has failed when using the get command", errno, 0);
         close(datafd);
