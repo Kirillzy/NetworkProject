@@ -296,7 +296,7 @@ void put(int socketfd, const char* address, const char* pathname, int debug) {
 
     int filefd = open(pathname, O_RDONLY);
     if (filefd < 0) {
-        print_error("open has failed in the put command for fileds", errno, 0);
+        print_error("open has failed in the put command for filefd", errno, 0);
         return;
     }
 
@@ -538,8 +538,16 @@ void local_ls(void) {
     close(pipefd[0]);
     close(pipefd[1]);
 
-    waitpid(pid_ls, NULL, 0);
-    waitpid(pid_mr, NULL, 0);
+    while (waitpid(pid_ls, NULL, 0) < 0) {
+        if (errno == EINTR) { continue; }
+        print_error("waitpid failed for ls in local_ls", errno, 0);
+        break;
+    }
+    while (waitpid(pid_mr, NULL, 0) < 0) {
+        if (errno == EINTR) { continue; }
+        print_error("waitpid failed for more in local_ls",errno, 0);
+        break;
+    }
 }
 
 

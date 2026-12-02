@@ -364,7 +364,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
 
             }
             if (datafd != -1) { 
-                send_error(connectfd, "Data connection shouldn't be established before using Q protocol", 0);
+                print_error("Data connection shouldn't be established before using Q protocol", 0, 0);
                 close(datafd); 
                 datafd = -1;
             }
@@ -382,7 +382,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
                 continue;
             }
             if (datafd != -1) {
-                send_error(connectfd, "Data connection shouldn't be established before using D protocol", 0);
+                print_error("Data connection shouldn't be established before using D protocol", 0, 0);
                 close(datafd);
                 datafd = -1;
             }
@@ -396,8 +396,7 @@ void handle_client(int connectfd, struct sockaddr_in *clientAddr, int debug) {
             }
 
             if (datafd != -1) {
-                // error out
-                send_error(connectfd, "Data connection shouldn't be established before using C protocol", 0);
+                print_error("Data connection shouldn't be established before using C protocol", 0, 0);
                 close(datafd);
                 datafd = -1;
             }
