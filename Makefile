@@ -12,11 +12,5 @@ myftpserve.o: myftpserve.c myftp.h
 myftp.o: myftp.c myftp.h
 	cc -c -Wall -Wextra -pedantic myftp.c
 
-myclient: client
-	./myftp 
-
-myserver: server
-	./myftpserve
-
 clean:
 	rm -f *.o myftpserve myftp
